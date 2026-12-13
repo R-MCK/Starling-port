@@ -422,6 +422,19 @@ export function silhouette(ctx:CanvasRenderingContext2D,b:Bird,x:number,y:number
 // The simulation moves in fixed steps. `behind` is how far the picture
 // trails the latest one, as a fraction of a step, so that frames drawn
 // between two steps show the flock part of the way there.
+// Where the wide view places a bird, whether or not paint drew it. Paint
+// moves a thinned-out bird off screen so that it cannot be picked.
+export function locate(flock: Flock, id: number, width: number, height: number, behind = 0) {
+  const { zoom, panX, panY } = lagged(flock, behind);
+  const { horizontal, vertical } = flockScale(width, height);
+  const b = flock.birds[id];
+  const scale = zoom * (1 + .32 * Math.tanh((b.z - (b.z-flock.z[id])*behind)/160));
+  return {
+    screenX: width*.5 + ((b.x - (b.x-flock.x[id])*behind) * scale + panX) * horizontal,
+    screenY: height*.426 + ((b.y - (b.y-flock.y[id])*behind) * scale + panY) * vertical,
+  };
+}
+
 export function paint(ctx: CanvasRenderingContext2D, flock: Flock, width: number, height: number, behind = 0, showTurn = false) {
   ctx.clearRect(0,0,width,height);
   ctx.fillStyle = "#201f1b";

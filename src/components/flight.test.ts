@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { advance, chooseBird, follow, escapeBank, lagged, makeFlock, paint, scatter, signalFacts, step, Stroke } from "./flight";
+import { advance, chooseBird, follow, escapeBank, lagged, locate, makeFlock, paint, scatter, signalFacts, step, Stroke } from "./flight";
 
 function pair(distance: number, vertical: number) {
   const flock = makeFlock(2, 73);
@@ -240,4 +240,21 @@ it("changes steering with alignment and spacing independently", () => {
   expect(steering(200,100).ay).toBeGreaterThan(steering(0,100).ay);
   expect(steering(100,60).ax).toBeGreaterThan(0);
   expect(steering(100,145).ax).toBeLessThan(0);
+});
+
+it("locates a bird that paint thinned out on a slow device", () => {
+  const ctx = {clearRect(){}, beginPath(){}, moveTo(){}, lineTo(){}, fill(){}} as unknown as CanvasRenderingContext2D;
+  const flock = makeFlock(40,23);
+  advance(flock);
+  paint(ctx,flock,980,640,.4);
+  const drawn = flock.birds.map(b => ({screenX:b.screenX, screenY:b.screenY}));
+  flock.quality = 0;
+  paint(ctx,flock,980,640,.4);
+  const hidden = flock.birds.filter(b => b.screenX < -1e5);
+  expect(hidden.length).toBeGreaterThan(0);
+  for (const b of hidden) {
+    const place = locate(flock,b.id,980,640,.4);
+    expect(place.screenX).toBeCloseTo(drawn[b.id].screenX,6);
+    expect(place.screenY).toBeCloseTo(drawn[b.id].screenY,6);
+  }
 });

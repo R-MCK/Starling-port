@@ -7,9 +7,11 @@ function SignalPath({events}:Pick<Moment,"events">) {
   const xs = events.map(p=>p.x), ys = events.map(p=>p.y);
   const x0=Math.min(...xs), y0=Math.min(...ys);
   const dx=Math.max(...xs)-x0, dy=Math.max(...ys)-y0;
-  const scale=Math.min(340/Math.max(dx,1),54/Math.max(dy,1));
-  const points=events.map(p=>({x:180+(p.x-x0-dx/2)*scale,y:38+(p.y-y0-dy/2)*scale}));
-  return <svg className="signal-path" viewBox="0 0 360 76" role="img" aria-label="Signal path from first contact to last response">
+  // Give a steep path a taller chart instead of shrinking it to fit a strip.
+  const height=Math.round(Math.max(76,Math.min(190,340*dy/Math.max(dx,1)+22)));
+  const scale=Math.min(340/Math.max(dx,1),(height-22)/Math.max(dy,1));
+  const points=events.map(p=>({x:180+(p.x-x0-dx/2)*scale,y:height/2+(p.y-y0-dy/2)*scale}));
+  return <svg className="signal-path" viewBox={"0 0 360 "+height} role="img" aria-label="Signal path from first contact to last response">
     <polyline fill="none" stroke="currentColor" strokeOpacity=".55" points={points.map(p=>p.x+","+p.y).join(" ")} />
     {points.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={i===0 ? 5 : 2.6} opacity={.5+.5*i/points.length}/>)}
     <circle cx={points.at(-1)?.x} cy={points.at(-1)?.y} r="7" stroke="currentColor" fill="none"/>
