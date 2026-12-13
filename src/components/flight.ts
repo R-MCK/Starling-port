@@ -15,6 +15,24 @@ const slots = 1 << 15;
 const slot = (cellKey: number) => Math.imul(cellKey, 0x9e3779b1) >>> 17;
 export const step = 1 / 30;
 const recoveryTime = 1.35;
+// A calm bird hears a neighbour whose alarm is above the threshold and takes
+// it on slightly weakened. Alarm strength then fades at `decay` per second.
+const alarmThreshold = .72, alarmCarry = .99, alarmDecay = 2.6;
+// How often a bird re-selects its nearest neighbours, in steps.
+const refresh = 3;
+
+// The figures quoted in the field notes, taken from the values the steps use.
+export function signalFacts() {
+  return {
+    hopMs: Math.round(step * 1000),
+    heardForMs: Math.round((1 - alarmThreshold) / alarmDecay * 100) * 10,
+    threshold: Math.round(alarmThreshold * 100),
+    lossPerHop: Math.round((1 - alarmCarry) * 100),
+    longestChain: Math.floor(Math.log(alarmThreshold) / Math.log(alarmCarry)),
+    recovery: recoveryTime,
+    neighbourChecks: Math.round(1 / step / refresh),
+  };
+}
 
 // Ease into the bank before exposing the broadest wing profile. Vary the
 // timing per bird and finish before even the weakest relayed alarm expires.
@@ -22,7 +40,7 @@ export function escapeBank(alarm: number, recovery: number, lag: number, drift: 
   const age = recoveryTime - recovery;
   const phase = (age - lag) / (.24 + .06 * drift);
   if (phase <= 0 || phase >= 1 || alarm <= 0) return 0;
-  const strength = Math.min(1, alarm + age * 2.6);
+  const strength = Math.min(1, alarm + age * alarmDecay);
   return .85 * Math.sin(Math.PI * phase) ** 2 * strength ** 2;
 }
 
@@ -254,7 +272,7 @@ export function advance(flock: Flock, rate = 1) {
     const ids = b.near;
 
     // Refresh one third of the neighbourhoods on each step.
-    if (flock.tick === 0 || i % 3 === flock.tick % 3) {
+    if (flock.tick === 0 || i % refresh === flock.tick % refresh) {
       b.available = gather(flock, i);
     }
     // Keep the sorted candidate list intact when the visitor changes the limit.
@@ -262,8 +280,8 @@ export function advance(flock: Flock, rate = 1) {
     let ax = 0, ay = 0, az = 0;
     for (let k = 0; k < n; k++) {
       const other = birds[ids[k]];
-      if (b.recovery <= 0 && other.alarm > .72) {
-        const strength = other.alarm * .99;
+      if (b.recovery <= 0 && other.alarm > alarmThreshold) {
+        const strength = other.alarm * alarmCarry;
         if (strength > b.incoming) {
           b.incoming = strength;
           if (flock.trace) b.sender = other.signal;
@@ -316,7 +334,7 @@ export function advance(flock: Flock, rate = 1) {
       b.incoming = 0;
       b.recovery = recoveryTime;
     } else {
-      b.alarm = Math.max(0, b.alarm - delta*2.6);
+      b.alarm = Math.max(0, b.alarm - delta*alarmDecay);
       b.recovery -= delta;
     }
     const dt = Math.min(delta, 6*rate / Math.sqrt(b.ax*b.ax + b.ay*b.ay + b.az*b.az));
@@ -404,6 +422,19 @@ export function silhouette(ctx:CanvasRenderingContext2D,b:Bird,x:number,y:number
 // The simulation moves in fixed steps. `behind` is how far the picture
 // trails the latest one, as a fraction of a step, so that frames drawn
 // between two steps show the flock part of the way there.
+// Where the wide view places a bird, whether or not paint drew it. Paint
+// moves a thinned-out bird off screen so that it cannot be picked.
+export function locate(flock: Flock, id: number, width: number, height: number, behind = 0) {
+  const { zoom, panX, panY } = lagged(flock, behind);
+  const { horizontal, vertical } = flockScale(width, height);
+  const b = flock.birds[id];
+  const scale = zoom * (1 + .32 * Math.tanh((b.z - (b.z-flock.z[id])*behind)/160));
+  return {
+    screenX: width*.5 + ((b.x - (b.x-flock.x[id])*behind) * scale + panX) * horizontal,
+    screenY: height*.426 + ((b.y - (b.y-flock.y[id])*behind) * scale + panY) * vertical,
+  };
+}
+
 export function paint(ctx: CanvasRenderingContext2D, flock: Flock, width: number, height: number, behind = 0, showTurn = false) {
   ctx.clearRect(0,0,width,height);
   ctx.fillStyle = "#201f1b";

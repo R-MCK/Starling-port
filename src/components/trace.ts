@@ -1,10 +1,12 @@
 import type { Horizon } from "./density";
 import { starling } from "./starling";
-import { escapeBank, flockScale, paint, prepareNeighbours, silhouette, step, type makeFlock, type Point, type Signal } from "./flight";
+import { escapeBank, flockScale, locate, paint, prepareNeighbours, silhouette, step, type makeFlock, type Point, type Signal } from "./flight";
 
 type Flock = ReturnType<typeof makeFlock>;
 const capacity = 61;
 const stride = 10;
+// Steps recorded after a test signal starts, before the replay begins.
+const recorded = 15;
 type Snapshot = {
   tick: number; time: number; zoom: number; panX: number; panY: number;
   turn: number; data: Float32Array; signals: Signal[];
@@ -50,6 +52,8 @@ export class Trace {
   private view: Flock;
   private path: Signal[] = [];
   private until = 0;
+  // The step on which the test signal's alarm is committed.
+  private seedTick = 0;
   private elapsed = 0;
   private start = 0;
   private end = 0;
@@ -123,7 +127,7 @@ export class Trace {
       const b = birds[i];
       if (b.signal?.tick===tick) {
         signals.push(b.signal);
-        if(i===this.seed && tick===this.until-14) this.demos.add(b.signal);
+        if(i===this.seed && tick===this.seedTick) this.demos.add(b.signal);
       }
       data[j]=b.x; data[j+1]=b.y; data[j+2]=b.z;
       data[j+3]=b.vy; data[j+4]=b.vz; data[j+5]=b.ay;
@@ -156,7 +160,9 @@ export class Trace {
     if (!seed || (point && distance>115)) return;
     this.seed = seed.id;
     seed.incoming = 1;
-    this.until = this.live.tick + 15;
+    // The alarm set above is committed by the next step.
+    this.seedTick = this.live.tick + 1;
+    this.until = this.live.tick + recorded;
   }
 
   private select(point?: Point) {
@@ -169,7 +175,7 @@ export class Trace {
       const path = chain(b.signal, this.oldest);
       if (path.length < 2) continue;
       const origin = path[0];
-      if (this.seed !== undefined && (origin.bird !== this.seed || origin.tick !== this.until-14)) continue;
+      if (this.seed !== undefined && (origin.bird !== this.seed || origin.tick !== this.seedTick)) continue;
       const source = this.live.birds[origin.bird];
       const span = Math.hypot(source.screenX-b.screenX,source.screenY-b.screenY);
       const proximity = this.seed === undefined ? distance/85 : 0;
@@ -263,6 +269,12 @@ export class Trace {
     ctx.restore();
 
     if(rewinding) return;
+    // On a slow device paint thins out birds whose alarm has faded. The
+    // replay still needs every recorded participant in its place.
+    for(const {bird} of this.responses) {
+      const b=f.birds[bird];
+      if(b.screenX<-1e5) Object.assign(b,locate(f,bird,width,height,tick-at));
+    }
     const time = f.time-(tick-at)*(f.time-f.before.time);
     let index=0;
     while(index+1<this.path.length && this.path[index+1].tick<=at) index++;
@@ -273,12 +285,14 @@ export class Trace {
     // Show the wider response faintly, then isolate one recorded parent chain.
     ctx.save();
     ctx.fillStyle="#086068";
-    ctx.globalAlpha=.64;
+    // A wide screen spreads the same birds over more sky, so draw them larger.
+    const mark=portrait ? 2.3 : 3.6;
+    ctx.globalAlpha=portrait ? .64 : .82;
     for(const event of this.responses) {
       if(event.tick>at) break;
       const b=f.birds[event.bird];
       if(b.screenX<0 || b.screenY<0 || b.screenX>width || b.screenY>height) continue;
-      silhouette(ctx,b,b.screenX,b.screenY,2.3,time,f.turn,b.alarm);
+      silhouette(ctx,b,b.screenX,b.screenY,mark,time,f.turn,b.alarm);
     }
     ctx.globalAlpha=1;
     const project=(i:number)=>f.birds[this.path[i].bird];

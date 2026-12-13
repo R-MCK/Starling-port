@@ -42,6 +42,8 @@ The camera sits at the bird's position and smooths changes in heading. The horiz
 
 Opening the notes freezes flight. After a trace the chart uses each participant’s position at the tick when the alarm arrived, projected onto the simulation's horizontal and vertical axes and scaled to fit. The elapsed time is the difference between the recorded ticks divided by 30. The notes retain the latest trace in memory for the page session. Before any trace, the notes describe a bird in the current flock.
 
+The notes also explain the model. “How one bird decides” covers what each bird stores and reads. “How an alarm travels” lists the relay figures: one link per 33 ms step, a 72% hearing threshold, 1% lost per handoff and 1.35 s of recovery. `signalFacts` in `flight.ts` derives those figures from the constants the simulation uses, so the copy changes with the model. A “Trace a turn” link in that chapter closes the notes and starts a trace.
+
 Astra directed the experiment and prioritised the replay. Claude Opus 5.5 proposed the silhouette projection, signal timing checks and rewind idea. Gemini 4 Neon synthesised the selected studies and proposed the two gestures and local viewpoint. The full Gemini search timed out. Primary references were checked separately. The preview is a local simulation with no model calls during playback.
 
 ## First-person visual checks

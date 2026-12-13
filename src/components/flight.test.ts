@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { advance, chooseBird, follow, escapeBank, lagged, makeFlock, paint, scatter, step, Stroke } from "./flight";
+import { advance, chooseBird, follow, escapeBank, lagged, locate, makeFlock, paint, scatter, signalFacts, step, Stroke } from "./flight";
 
 function pair(distance: number, vertical: number) {
   const flock = makeFlock(2, 73);
@@ -80,6 +80,25 @@ it("passes an alarm along a chain one step at a time", () => {
   expect(f.birds[2].alarm).toBeGreaterThan(.9);
   for (let i=0; i<45; i++) advance(f);
   expect(f.birds.every(b => b.alarm === 0)).toBe(true);
+});
+
+it("quotes relay figures that match a recorded chain", () => {
+  const facts = signalFacts();
+  const f = makeFlock(60, 25);
+  f.birds.forEach((b,i) => Object.assign(b, {
+    x: i*10-300, y: 0, z: 0, vx: 80, vy: 0, vz: 0, screenX: 100*i, screenY: 0,
+  }));
+  scatter(f, {x:0,y:0}, {x:0,y:0}, 50);
+  const heard = new Map<number,number>();
+  for (let tick=0; tick<60; tick++) {
+    advance(f);
+    f.birds.forEach(b => { if (b.alarm>0 && !heard.has(b.id)) heard.set(b.id,tick); });
+  }
+  // The origin plus one bird per relay. The last listener is too faint to pass it on.
+  expect(heard.size).toBe(facts.longestChain+2);
+  expect(heard.get(facts.longestChain+1)).toBe(facts.longestChain+1);
+  expect(facts).toMatchObject({hopMs:33, threshold:72, lossPerHop:1, recovery:1.35, neighbourChecks:10});
+  expect(f.birds[0].alarm).toBe(0);
 });
 
 it("banks at different times across a flock and leaves room to travel", () => {
@@ -221,4 +240,21 @@ it("changes steering with alignment and spacing independently", () => {
   expect(steering(200,100).ay).toBeGreaterThan(steering(0,100).ay);
   expect(steering(100,60).ax).toBeGreaterThan(0);
   expect(steering(100,145).ax).toBeLessThan(0);
+});
+
+it("locates a bird that paint thinned out on a slow device", () => {
+  const ctx = {clearRect(){}, beginPath(){}, moveTo(){}, lineTo(){}, fill(){}} as unknown as CanvasRenderingContext2D;
+  const flock = makeFlock(40,23);
+  advance(flock);
+  paint(ctx,flock,980,640,.4);
+  const drawn = flock.birds.map(b => ({screenX:b.screenX, screenY:b.screenY}));
+  flock.quality = 0;
+  paint(ctx,flock,980,640,.4);
+  const hidden = flock.birds.filter(b => b.screenX < -1e5);
+  expect(hidden.length).toBeGreaterThan(0);
+  for (const b of hidden) {
+    const place = locate(flock,b.id,980,640,.4);
+    expect(place.screenX).toBeCloseTo(drawn[b.id].screenX,6);
+    expect(place.screenY).toBeCloseTo(drawn[b.id].screenY,6);
+  }
 });
