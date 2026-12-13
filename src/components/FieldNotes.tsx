@@ -27,35 +27,45 @@ export function FieldNotes({moment, fly, trace, inFlight, experiment, paused}:Pr
   const [section, open] = useState(0);
   const chapters = [
     ...(last ? [{name:"Your turn, traced", body:<>
-      <p>One alarm reached {last.reached.toLocaleString("en-GB")} birds in {last.ms} milliseconds of simulated flight. The gold path connects {events.length} of them, ending at starling #{bird+1}.</p>
+      <p>One alarm reached {last.reached.toLocaleString("en-GB")} birds in {last.ms} milliseconds of simulated flight. The gold line follows one route through that wave, linking {events.length} birds and ending at starling #{bird+1}.</p>
       <SignalPath events={events}/>
     </>}] : []),
     {name:"How one bird decides", body:<>
-      <p>No bird sees the whole flock. Each one keeps its own position, velocity and wingbeat, and reads only its nearest neighbours in 3D. It re-checks who they are {signal.neighbourChecks} times a second.</p>
-      <p>Every bird reads the same snapshot before any of them moves, and a small random nudge keeps two birds from flying alike.</p>
-      <p>Starling #{bird+1} {last ? "had" : "has"} {neighbours} {neighbours===1?"neighbour":"neighbours"} {last ? "in the replay" : "in its group"}. Pick a rule to see it in action.</p>
+      <p>Starling #{bird+1} {last ? "was tracking" : "is tracking"} {neighbours} {neighbours===1?"neighbour":"neighbours"}. It checks which birds are closest {signal.neighbourChecks} times a second, including those flying in front of it or behind it.</p>
+      <p>Each bird has its own wingbeat. Before any bird moves, they all take their cues from the same instant in the simulation.</p>
+      <p>Choose a rule to see how it shapes this bird’s flight.</p>
       <div className="decision-links">
-        <button onClick={()=>experiment("neighbours")}><strong>Neighbours</strong>Watch the closest birds.</button>
+        <button onClick={()=>experiment("neighbours")}><strong>Neighbours</strong>Choose how many birds to follow.</button>
         <button onClick={()=>experiment("alignment")}><strong>Alignment</strong>Match their speed and direction.</button>
-        <button onClick={()=>experiment("spacing")}><strong>Spacing</strong>Stay close, but steer away if crowded.</button>
+        <button onClick={()=>experiment("spacing")}><strong>Spacing</strong>Keep close while leaving room to turn.</button>
       </div>
     </>},
-    {name:"How a turn spreads", body:<p>I used <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2234121/" target="_blank" rel="noopener">field research</a> to set a starting limit of {defaultRules.neighbours} neighbours. When one bird turns, others adjust to its new direction. Their neighbours follow in turn. I also send a turning cue across the flock to shape the big sweeping banks.</p>},
+    {name:"How a turn spreads", body:<>
+      <p>When one bird banks, its neighbours adjust their course. A moment later, their neighbours do the same. I used <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2234121/" target="_blank" rel="noopener">field research on starlings</a> to choose a starting limit of {defaultRules.neighbours} neighbours per bird.</p>
+      <p>For the wider sweeps, I stagger the start of a turn across the flock. Watch for a <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4564680/" target="_blank" rel="noopener">wave of shadow</a> as the birds bank and show more of their wings.</p>
+    </>},
     {name:"How an alarm travels", body:<>
-      <p>Flick through the flock and the birds you touch raise an alarm. Nothing tells the rest. A calm bird picks it up only when one of its own neighbours is carrying it. Then it banks and passes it on.</p>
+      <p>Flick through the flock to startle a few birds. A nearby bird can pick up the alarm, bank and pass it on. One flick can set off several waves.</p>
+      <p>I set four rules for the alarm in this simulation.</p>
       <dl className="signal-facts">
-        <dt>{signal.hopMs} ms</dt><dd>One link per simulation step. All birds listen first, then all react.</dd>
-        <dt>{signal.threshold}%</dt><dd>The strength a neighbour’s alarm needs to be heard. A fresh one fades below this in about {signal.heardForMs} ms.</dd>
-        <dt>−{signal.lossPerHop}%</dt><dd>Lost at each handoff, so one chain fades out after about {signal.longestChain} handoffs.</dd>
-        <dt>{signal.recovery} s</dt><dd>Recovery. A bird that has reacted ignores new alarms, so the wave cannot bounce back.</dd>
+        <dt>{signal.hopMs} ms</dt><dd>The time it takes an alarm to travel from one bird to the next.</dd>
+        <dt>{signal.threshold}%</dt><dd>A bird reacts only above this strength. A fresh alarm fades below it in about {signal.heardForMs} ms.</dd>
+        <dt>−{signal.lossPerHop}%</dt><dd>Each bird passes on a slightly weaker signal. Even the strongest chain fades after about {signal.longestChain} handoffs.</dd>
+        <dt>{signal.recovery} s</dt><dd>After reacting, a bird ignores new alarms for this long. That stops the signal bouncing straight back.</dd>
       </dl>
-      <p>Listening runs one way. A bird can follow a neighbour that is not following it. Each alarm stores the bird it came from, so the gold path in a trace is the recorded chain of cause.</p>
+      <p>I record which neighbour alerted each bird. The replay follows those connections even after the birds have changed places.</p>
       {trace && <div className="decision-links">
-        <button onClick={trace}><strong>Trace a turn</strong>Watch one alarm cross the flock.</button>
+        <button onClick={trace}><strong>Trace a turn</strong>Follow one alarm through the flock.</button>
       </div>}
     </>},
-    {name:"From a scan to a wingbeat", body:<p>I reshaped a perched starling from <a href="/av581.txt" target="_blank" rel="noopener">the Watt Institution</a> for flight. I built moving wings and a tail using its feather textures. Pause the wingbeat and drag the slider to see the tips bend after the wrist turns.</p>},
-    {name:"What I changed after testing", body:<p>I built the simulation with Codex and used Claude and Gemini to review flight studies. I softened a stiff wrist and cut a gold shimmer. Now a bank reveals more wing, sending <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4564680/" target="_blank" rel="noopener">a shadow through the flock</a>.</p>},
+    {name:"From a scan to a wingbeat", body:<>
+      <p>I started with <a href="/av581.txt" target="_blank" rel="noopener">the Watt Institution’s 3D scan</a> of a perched starling. I reshaped its body for flight and used its feather textures on the wings and tail I built.</p>
+      <p>Switch to Mesh and drag the wingbeat slider slowly. Watch how the wrist changes direction just before the feather tips follow.</p>
+    </>},
+    {name:"How I built this with AI", body:<>
+      <p>I brought together biological research, real-time simulation and 3D animation to explore how thousands of individual decisions create collective behaviour.</p>
+      <p>I orchestrated Codex, Claude and Gemini across research, development and visual testing, directing the process from the first experiment to the experience you’re seeing now.</p>
+    </>},
   ];
   return <div className="notes-layout">
     <form method="dialog"><button aria-label="Close field notes">×</button></form>
@@ -63,7 +73,7 @@ export function FieldNotes({moment, fly, trace, inFlight, experiment, paused}:Pr
     <div className="notes-copy">
       <div className="notes-kicker">Behind the magic</div>
       <h2 id="field-title">How I built the flock</h2>
-      <p className="notes-intro">I simulate {total.toLocaleString("en-GB")} individual birds in 3D. Each one adjusts its speed and direction {Math.round(1/step)} times a second.</p>
+      <p className="notes-intro">How do {total.toLocaleString("en-GB")} birds turn together? In my simulation, each starling adjusts its speed and direction in 3D {Math.round(1/step)} times a second.</p>
       <div className="chapters">
         {chapters.map(({name,body},i)=><div key={name}>
           <button aria-expanded={section===i} aria-controls={"chapter-"+i} onClick={()=>open(section===i ? -1 : i)}>

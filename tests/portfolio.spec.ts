@@ -136,10 +136,10 @@ test("explains how an alarm travels and starts a trace from the notes", async ({
   await page.waitForTimeout(350);
   await page.getByRole("button",{name:"Behind the magic"}).click();
   const notes=page.getByRole("dialog");
-  await expect(notes.getByText(/No bird sees the whole flock/)).toBeVisible();
+  await expect(notes.getByText(/checks which birds are closest/)).toBeVisible();
   await notes.getByRole("button",{name:/How an alarm travels/}).click();
   await expect(notes.getByText("33 ms")).toBeVisible();
-  await expect(notes.getByText(/Recovery\. A bird that has reacted ignores new alarms/)).toBeVisible();
+  await expect(notes.getByText(/After reacting, a bird ignores new alarms/)).toBeVisible();
   const chapter=notes.locator(".chapter:not([hidden])");
   expect(await notes.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true);
   await chapter.getByRole("button",{name:/Trace a turn/}).click();
@@ -215,7 +215,10 @@ test("opens the wing study from the homepage and returns to the sky", async ({pa
   await expect(notes.getByText("Upstroke")).toBeVisible();
   await notes.getByRole("button",{name:"Plumage"}).click();
   await notes.getByRole("button",{name:/From a scan/}).click();
-  await expect(notes.getByText(/I reshaped a perched starling/)).toBeVisible();
+  await expect(notes.getByText(/of a perched starling/)).toBeVisible();
+  await notes.getByRole("button",{name:"How I built this with AI"}).click();
+  await expect(notes.getByText(/I orchestrated Codex, Claude and Gemini/)).toBeVisible();
+  await expect(notes.getByRole("button",{name:"What I changed after testing"})).toHaveCount(0);
   await notes.getByRole("button",{name:"Play wingbeat"}).click();
   await notes.getByRole("button",{name:/Fly as starling/}).click();
   await expect(page.getByRole("button",{name:"Back to sky"})).toBeVisible();
