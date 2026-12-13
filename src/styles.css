@@ -98,24 +98,73 @@ h1 span { display:block }
   .scan-credit { top:auto; bottom:calc(var(--bottom) + 75px) }
 }
 .field-notes {
-  color:#fff8e9; background:#111b26f5; border:1px solid #fff3;
-  width:min(435px,calc(100vw - 84px)); max-height:75dvh;
-  padding:18px clamp(20px,4vw,32px) 30px; border-radius:18px;
-  font-size:15px; line-height:1.52;
+  width:min(960px,94vw); max-width:none; max-height:92dvh; box-sizing:border-box;
+  padding:0; border:1px solid #ffffff30; border-radius:20px; color:#fff9ef; background:#111922;
+  font-size:15px; line-height:1.5; overscroll-behavior:contain; scrollbar-width:thin;
 }
-.field-notes::backdrop { background:#06101b69; backdrop-filter:blur(5px) }
-.notes-head { display:flex; align-items:center; justify-content:space-between; color:#edbe93 }
-.notes-head button { width:44px; justify-content:center; font-size:26px }
-.field-notes h2 { font-size:clamp(26px,5vw,34px); line-height:1.1; letter-spacing:-.035em; font-weight:500; margin:16px 0 }
-.field-notes h3 { font-size:17px; font-weight:500; margin:20px 0 4px }
-.field-notes p { margin:0; color:#d4d8dc }
+.field-notes::backdrop { background:#07101cb0; backdrop-filter:blur(9px) }
+.notes-layout { display:grid; grid-template-columns:1.04fr 1fr; position:relative }
+.notes-layout form { position:absolute; right:14px; top:12px; z-index:2 }
+.notes-layout form button { width:44px; justify-content:center; font-size:26px; border-radius:50% }
+.notes-layout form button:hover { background:#ffffff18 }
+.notes-copy { padding:38px clamp(22px,3.2vw,44px) 30px; display:flex; flex-direction:column }
+.notes-kicker { color:#f3bd93; font:11px/1.5 ui-monospace,monospace; text-transform:uppercase; letter-spacing:.14em }
+.field-notes h2 { font-size:clamp(29px,3.25vw,39px); line-height:1.07; letter-spacing:-.045em; font-weight:500; margin:16px 0 12px }
+.field-notes p { margin:0; color:#c6cdd2; text-wrap:pretty }
 .field-notes a { display:inline; color:inherit; font:inherit }
-.field-notes figure { margin:16px 0; color:#edbe93 }
-.field-notes .sample { color:#edbe93; margin:18px 0; font-size:14px; padding:12px 0; border-block:1px solid #edbe9340 }
-.wing-study canvas { width:100%; height:auto; display:block }
-.field-notes figcaption { font-size:13px; text-align:center }
-.field-notes .notes-fly { margin-top:22px; color:#edbe93; border-top:1px solid #fff3; width:100%; padding-top:14px }
-
+.chapters { min-height:242px; margin:24px 0; border-bottom:1px solid #ffffff2b }
+.chapters button { width:100%; min-height:50px; border-top:1px solid #ffffff2b; font-size:16px; font-weight:500; text-align:left }
+.chapters button span:first-child { font:11px ui-monospace,monospace; color:#abb4bf; margin-right:5px }
+.chapters button span:last-child { margin-left:auto; font-size:19px }
+.chapters button:is(:hover,[aria-expanded=true]),.chapters button[aria-expanded=true] span { color:#ffcb9e }
+.chapter { padding:0 6px 18px 29px; font-size:14px }
+.signal-path { display:block; width:100%; color:#ffcb9e; margin-top:8px }
+.notes-actions { display:grid; gap:5px; margin-top:auto }
+.notes-actions button { justify-content:center; font-weight:500; border-radius:30px }
+.notes-actions .experiment { background:#ffceaa; color:#141a23; min-height:48px }
+.notes-actions .experiment:hover { background:#ffe0c9 }
+.notes-actions .notes-fly:hover { color:#ffceaa }
+.wing-study {
+  margin:0; position:relative; isolation:isolate; min-width:0; overflow:hidden; display:grid; align-items:center;
+  background:linear-gradient(#0b1626a3,transparent 35%,transparent 57%,#0d1521e8 99%), url("/solway-evening.webp") 52% center / cover;
+}
+.wing-study:has([aria-pressed=true]:last-child) { background:radial-gradient(ellipse at 50% 45%,#2a4050,#09131e) }
+.wing-study canvas { width:100%; display:block; cursor:grab; touch-action:pan-y; outline-offset:-6px; margin-bottom:32px }
+.wing-study canvas:active { cursor:grabbing }
+.study-modes { z-index:1; position:absolute; top:24px; left:50%; transform:translateX(-50%); display:flex; background:#10162191; border:1px solid #fff4; padding:3px; border-radius:30px }
+.study-modes button { min-height:34px; font-size:13px; padding:0 17px; border-radius:24px }
+.study-modes button[aria-pressed=true] { background:#fff4e7; color:#171e29 }
+.study-modes button:disabled { opacity:.5 }
+.wing-study figcaption { position:absolute; bottom:20px; left:7%; right:7%; font-size:13px; text-align:center; text-shadow:0 1px 5px #191827 }
+.wing-study figcaption a { text-decoration:none; font-size:11px; opacity:.85 }
+.wing-study figcaption a:hover { text-decoration:underline }
+.beat { display:flex; align-items:center; gap:12px; margin:8px 0 }
+.beat button { min-width:44px; border-radius:50%; border:1px solid #fff7; justify-content:center }
+.beat button:hover { background:#fff2 }
+.beat span { width:76px; text-align:left }
+.beat input { flex:1; min-width:0; width:0; height:36px; accent-color:#ffcca5; cursor:ew-resize }
+@media(max-width:760px) {
+  .field-notes { width:min(440px,94vw); max-height:94dvh; border-radius:16px }
+  .notes-layout { display:block }
+  .notes-layout form { top:8px; right:8px }
+  .notes-layout form button { background:#0a121e69 }
+  .wing-study { height:clamp(244px,38dvh,340px); justify-items:center }
+  .wing-study canvas { position:absolute; width:min(100%,34dvh); margin-bottom:32px }
+  .study-modes { top:12px }
+  .study-modes button { min-height:30px; padding:0 12px; font-size:12px }
+  .wing-study figcaption { bottom:7px; left:5%; right:5% }
+  .beat { margin:0; gap:8px }
+  .beat button { min-width:36px; min-height:36px }
+  .rotate-hint { font-size:12px }
+  .notes-copy { padding:20px 6% 12px }
+  .notes-kicker { font-size:10px }
+  .field-notes h2 { margin:8px 0; font-size:28px }
+  .field-notes p { font-size:14px }
+  .chapters { margin:16px 0; min-height:0 }
+  .chapters button { min-height:44px; font-size:14px; gap:7px }
+  .chapter { padding:0 0 12px }
+  .chapter p { font-size:13px }
+}
 .sky[data-view="eyes"] ~ h1 { opacity:0 }
 @media (prefers-reduced-motion: no-preference) {
   .sky ~ h1 { transition:opacity .45s ease }
@@ -155,12 +204,6 @@ main:has(.sky[data-view="eyes"]) :is(header,.flight-tools,.scan-credit) {
   .flight-tools button { font-size:12px }
 }
 
-.field-notes .experiment {
-  margin:0 0 18px; padding:0 16px; justify-content:space-between; width:100%;
-  border-radius:10px; background:#f6c7a2; color:#1c1b24; font-weight:500;
-}
-.field-notes .experiment span { font-size:20px }
-.field-notes .experiment:hover { background:#ffe1c6 }
 main:has(.rule-panel) :is(h1,.motion,.flight-tools) { display:none }
 .rule-panel {
   position:absolute; bottom:max(16px,env(safe-area-inset-bottom)); left:50%;

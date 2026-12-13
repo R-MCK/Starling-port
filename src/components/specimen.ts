@@ -15,18 +15,33 @@ export function decodeSpecimen(buffer: ArrayBuffer) {
   return { vertices, indices };
 }
 
-export async function loadSpecimen() {
+let pending: ReturnType<typeof fetchSpecimen> | undefined;
+export function loadSpecimen() {
+  return pending ??= fetchSpecimen().catch(error => {
+    pending = undefined;
+    throw error;
+  });
+}
+
+async function fetchSpecimen() {
   const image = new Image();
   const feathers = new Image();
   feathers.src = "/av581-feathers.webp";
   image.src = "/av581.webp";
-  const [mesh] = await Promise.all([
+  const [mesh, compact] = await Promise.all([
     fetch("/av581.bin").then(response => {
       if (!response.ok) throw Error("Missing AV581 mesh");
       return response.arrayBuffer();
     }),
+    // A missing optional index buffer must never disable the full scan.
+    fetch("/av581-flight.bin").then(async response =>
+      response.ok ? new Uint16Array(await response.arrayBuffer()) : undefined
+    ).catch(() => undefined),
     image.decode(),
     feathers.decode(),
   ]);
-  return { image, feathers, ...decodeSpecimen(mesh) };
+  const body = decodeSpecimen(mesh);
+  const flight = compact?.length && compact.length % 3 === 0 &&
+    compact.every(i => i < body.vertices.length / 7) ? compact : body.indices;
+  return { image, feathers, flight, ...body };
 }

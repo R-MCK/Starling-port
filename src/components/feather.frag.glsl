@@ -9,6 +9,7 @@ uniform sampler2D specimen;
 uniform sampler2D feathers;
 uniform bool hasScan;
 uniform bool backlit;
+uniform bool wire;
 uniform float opacity;
 out vec4 color;
 
@@ -53,11 +54,12 @@ vec3 plumage(float part, float variation) {
 // the sun-facing edges warm without letting specular spots turn white.
 vec4 exposure(vec3 base, float rim) {
   if(backlit) base=vec3(.046,.037,.038)+min(base,vec3(.58))*
-    vec3(.46,.37,.32)+vec3(.16,.084,.035)*rim;
+    vec3(.84,.77,.71)+vec3(.16,.084,.035)*rim;
   return vec4(base*opacity,opacity);
 }
 
 void main(){
+  if(wire){ color=vec4(.99,.82,.62,1.); return; }
   vec3 n=normalize(cross(dFdx(position),dFdy(position)));
   if(n.z<0.) n=-n;
   float part=abs(tract.x);

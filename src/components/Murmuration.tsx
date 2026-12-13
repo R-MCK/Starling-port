@@ -1,3 +1,4 @@
+import { loadSpecimen } from "./specimen";
 import { heading, landscape } from "./camera";
 import { drawInspection, openingBird, pickBird, type Inspection } from "./neighbourView";
 import { Density, Horizon, population } from "./density";
@@ -28,7 +29,7 @@ export function Murmuration() {
     inspection.current.tracking=value;
     setTracking(value);
   };
-  const actions = useRef<{refresh:()=>void; next:()=>void; fly:(id?:number)=>void; notes:()=>void; experiment:()=>void; pulse:()=>void}>(null);
+  const actions = useRef<{refresh:()=>void; next:()=>void; fly:(id?:number)=>void; notes:()=>void; experiment:(id:number)=>void; pulse:()=>void}>(null);
   const traceButton = useRef<HTMLButtonElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [credit, setCredit] = useState(false);
@@ -192,11 +193,15 @@ export function Murmuration() {
     let active = true;
     const prepareScan = () => {
       closeUpRenderer()?.ready.then(loaded => {
-        if (!active || !zoomed.current || !loaded) return;
+        if (!active || !zoomed.current) return;
         if (paused) draw();
-        setCredit(true);
+        setCredit(!!loaded);
       });
     };
+    // Warm the scan after the sky has painted, without creating a GPU layer.
+    const warmScan = window.setTimeout(() => {
+      void loadSpecimen().catch(() => {}); // Retry on entry if offline.
+    }, 800);
     if (zoomed.current) prepareScan();
     const dialog = notes.current;
     const changeView = (eyes:boolean, id?:number) => {
@@ -322,13 +327,12 @@ export function Murmuration() {
         }
       },
       fly: (id) => changeView(true,id ?? lastTrace.current?.bird),
-      experiment: () => {
-        prepareNeighbours(flock);
+      experiment: (id) => {
         const view=inspection.current;
         view.camera.reset();
         view.mode="neighbours";
         track(true);
-        view.id=flock.focus>=0 ? flock.focus : openingBird(flock,width,height);
+        view.id=id;
         trace?.reset();
         clearPointer();
         if (zoomed.current) changeView(false);
@@ -344,9 +348,10 @@ export function Murmuration() {
       notes: () => {
         if (!dialog) return;
         const chosen = trace?.moment ?? lastTrace.current;
+        prepareNeighbours(flock);
         if (chosen) setMoment(chosen);
         else {
-          const bird = flock.birds[flock.focus] ?? flock.birds.reduce((a,b)=>b.degree>a.degree?b:a);
+          const bird = flock.birds[flock.focus] ?? flock.birds[openingBird(flock,width,height)];
           setMoment({bird:bird.id, neighbours:bird.degree, total:flock.birds.length, events:[]});
         }
         clearPointer();
@@ -380,6 +385,7 @@ export function Murmuration() {
       button?.removeEventListener("click", autoTrace);
       window.removeEventListener("click", click);
       active = false;
+      window.clearTimeout(warmScan);
       cancelAnimationFrame(frame);
       overlay?.remove();
       window.removeEventListener("keydown", key);
@@ -409,8 +415,8 @@ export function Murmuration() {
     </button>
     <button ref={notesButton} onClick={()=>actions.current?.notes()}>Behind the magic</button>
     </div>}
-    {showTurn && <dialog ref={notes} className="field-notes" aria-labelledby="field-title">
-      {moment && <FieldNotes experiment={()=>actions.current?.experiment()} moment={moment} inFlight={view!=="sky"} fly={()=>{
+    {showTurn && <dialog ref={notes} onClose={()=>setMoment(undefined)} className="field-notes" aria-labelledby="field-title">
+      {moment && <FieldNotes paused={paused} experiment={()=>actions.current?.experiment(moment.bird)} moment={moment} inFlight={view!=="sky"} fly={()=>{
         notes.current?.close();
         if (view==="sky") actions.current?.fly(moment.bird);
       }}/>}

@@ -7,7 +7,7 @@ import { birdFrame, flightPose, headFrame, tailPose, wingAngles } from "./starli
 import vertex from "./feather.vert.glsl?raw";
 import fragment from "./feather.frag.glsl?raw";
 
-function createRenderer() {
+function createRenderer(study=false) {
   const canvas=document.createElement("canvas");
   const gl=canvas.getContext("webgl2",{alpha:true,antialias:true,premultipliedAlpha:true});
   if (!gl) return null;
@@ -42,7 +42,7 @@ function createRenderer() {
   const steering=uniform("steering");
   const roll=uniform("bank"), load=uniform("shaftLoad");
   const left=uniform("leftWing"), right=uniform("rightWing");
-  function upload(gl: WebGL2RenderingContext, {vertices,indices}: ReturnType<typeof plumage>) {
+  function upload(gl: WebGL2RenderingContext, {vertices,indices}: ReturnType<typeof plumage>, withLines=false) {
     const vao=gl.createVertexArray();
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
@@ -51,19 +51,41 @@ function createRenderer() {
     gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
+    const triangles=gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,triangles);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
-    return {vao,count:indices.length};
+    const lines = withLines ? gl.createBuffer() : null;
+    if (lines) {
+      const edges = new Uint16Array(indices.length*2);
+      for (let i=0;i<indices.length;i+=3) {
+        const a=indices[i], b=indices[i+1], c=indices[i+2];
+        edges.set([a,b,b,c,c,a],i*2);
+      }
+      gl.bindVertexArray(null);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,lines);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,edges,gl.STATIC_DRAW);
+    }
+    return {vao,count:indices.length,lines,triangles};
+  }
+  function renderMesh(mesh:ReturnType<typeof upload>) {
+    gl!.bindVertexArray(mesh.vao);
+    if (mesh.lines) gl!.bindBuffer(gl!.ELEMENT_ARRAY_BUFFER,wireframe ? mesh.lines : mesh.triangles);
+    gl!.drawElements(wireframe ? gl!.LINES : gl!.TRIANGLES,mesh.count*(wireframe ? 2 : 1),gl!.UNSIGNED_SHORT,0);
   }
   const meshes = [0,1,2].map(level => upload(gl, plumage(level)));
   let body: ReturnType<typeof upload> | undefined;
   let wings: ReturnType<typeof upload> | undefined;
+  let flightBody: typeof body;
+  let flightWings: typeof wings;
   // The lens owns texture unit 0. Keep the specimen atlas on a separate unit.
   gl.uniform1i(uniform("specimen"), 1);
   gl.uniform1i(uniform("feathers"), 2);
+  const wire = uniform("wire");
+  let wireframe=false;
   let firstPerson=false;
   const backlit = uniform("backlit");
   const hasScan = uniform("hasScan");
+  let loading = true;
   const ready = loadSpecimen().then(scan => {
     if (gl.isContextLost()) return;
     for (const [unit, image] of [scan.image, scan.feathers].entries()) {
@@ -77,10 +99,13 @@ function createRenderer() {
     gl.uniform1i(hasScan, 1);
     body = upload(gl, scan);
     wings = upload(gl, plumage(2, true));
+    flightBody = upload(gl, {vertices: scan.vertices, indices: scan.flight}, study);
+    flightWings = upload(gl, plumage(1, true), study);
     return true;
-  }).catch(error => console.warn("Using procedural plumage", error));
+  }).catch(error => console.warn("Using procedural plumage", error))
+    .finally(() => { loading = false; });
   return {
-    canvas, ready,
+    canvas, ready, loading: () => loading,
     soften(width:number,height:number,radius:number,behind:boolean,draw:()=>void) {
       // Reuse one buffer size for both depth ranges.
       const scale=Math.min(.68, 900/Math.max(width,height));
@@ -90,12 +115,14 @@ function createRenderer() {
       gl.useProgram(program);
     },
     lost: () => gl.isContextLost(),
-    begin(width:number,height:number,focal:number,eyes=false,quality=1) {
+    begin(width:number,height:number,focal:number,eyes=false,quality=1,showMesh=false) {
+      wireframe=showMesh;
+      gl.uniform1i(wire,showMesh ? 1 : 0);
       firstPerson=eyes;
       gl.uniform1i(backlit,eyes ? 1 : 0);
       // Change the render target in steps, never on every animation frame.
-      const pixels=quality<.72 ? 640 : quality<.92 ? 840 : 1200;
-      const scale=eyes ? Math.min(1.5,pixels/Math.max(width,height)) : Math.min(2,Math.max(1,1800/Math.max(width,height)));
+      const pixels=quality<.72 ? 880 : quality<.92 ? 1160 : 1600;
+      const scale=study ? 1 : eyes ? Math.min(1.5,pixels/Math.max(width,height)) : Math.min(2,Math.max(1,1800/Math.max(width,height)));
       const w=Math.round(width*scale),h=Math.round(height*scale);
       if(canvas.width!==w || canvas.height!==h) {
         canvas.width=w;
@@ -106,7 +133,7 @@ function createRenderer() {
       gl.uniform3f(screen,width,height,focal);
     },
     draw(x:number,y:number,length:number,depth:number,vx:number,vy:number,vz:number,
-         cycles:number,bank:number,alpha:number,seed:number,width:number,height:number,tailBank=bank,look=forward) {
+         cycles:number,bank:number,alpha:number,seed:number,width:number,height:number,tailBank=bank,look=forward,nearest=false) {
       const effort=Math.min(1,Math.abs(bank)*1.5+Math.max(0,-vy/140));
       const p=flightPose(cycles,effort,seed);
       const frame=birdFrame(vx,vy,vz,bank,p.pitch,0);
@@ -129,29 +156,35 @@ function createRenderer() {
       const dx=(width*.73-x)/height,dy=(height*.72-y)/height;
       const norm=Math.hypot(dx,dy,.72);
       gl.uniform3f(sun,dx/norm,dy/norm,-.72/norm);
-      const close = length > (firstPerson ? 158 : 85);
-      const mesh = close && wings ? wings : meshes[close && depth>6 ? 2 : length>36 ? 1 : 0];
-      if (close && body) {
-        gl.bindVertexArray(body.vao);
-        gl.drawElements(gl.TRIANGLES,body.count,gl.UNSIGNED_SHORT,0);
-      }
-      gl.bindVertexArray(mesh.vao);
-      gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0);
+      // First-person candidates have already passed the screen-size test.
+      // Change tessellation under load, never the source of the plumage.
+      const close = firstPerson || length > 85;
+      const compact = wireframe || (firstPerson && !nearest && length < 210);
+      const scan = compact ? flightBody : body;
+      const feathers = compact ? flightWings : wings;
+      const mesh = close && feathers ? feathers : meshes[close && depth>6 ? 2 : length>36 ? 1 : 0];
+      if (close && scan) renderMesh(scan);
+      renderMesh(mesh);
     }
   };
 }
 
-let renderer: ReturnType<typeof createRenderer> | undefined;
-export function closeUpRenderer() {
-  if(renderer===undefined) {
-    try {
-      renderer=createRenderer();
-      renderer?.canvas.addEventListener("webglcontextlost",e=>e.preventDefault());
-      renderer?.canvas.addEventListener("webglcontextrestored",()=>{renderer=undefined;});
-    } catch(error) {
-      console.warn("Using the canvas starling fallback",error);
-      renderer=null;
+// A separate target keeps the paused first-person frame intact behind the dialog.
+function rendererFor(study:boolean) {
+  let renderer: ReturnType<typeof createRenderer> | undefined;
+  return () => {
+    if(renderer===undefined) {
+      try {
+        renderer=createRenderer(study);
+        renderer?.canvas.addEventListener("webglcontextlost",e=>e.preventDefault());
+        renderer?.canvas.addEventListener("webglcontextrestored",()=>{renderer=undefined;});
+      } catch(error) {
+        console.warn("Using the canvas starling fallback",error);
+        renderer=null;
+      }
     }
-  }
-  return renderer?.lost() ? null : renderer;
+    return renderer?.lost() ? null : renderer;
+  };
 }
+export const closeUpRenderer = rendererFor(false);
+export const studyRenderer = rendererFor(true);

@@ -423,6 +423,8 @@ export function paint(ctx: CanvasRenderingContext2D, flock: Flock, width: number
   type Subject = {b: typeof focus, px:number, py:number, length:number, depth:number, opacity:number,
     look?: Look, pass?: ReturnType<typeof flyby>};
   const closeBirds:Subject[] = [];
+  const renderer = camera ? closeUpRenderer() : null;
+  const loading = eyes && renderer?.loading();
   const wideAlpha=ctx.globalAlpha;
   const range=portrait ? 160 : 90+36*flock.quality;
   const thinning = portrait ? .57 : .78;
@@ -463,7 +465,8 @@ export function paint(ctx: CanvasRenderingContext2D, flock: Flock, width: number
         const opacity=1-mix+mix*visible*Math.min(1,(depth-1)/3,Math.pow((range-depth)/(range-28),2.2));
         const length=size*(1-mix)+view.scale*mix*(1.65+.36*b.size);
         if (opacity<.035 || px < -length || px>width+length || py < -length || py>height+length) continue;
-        const detail = length>135 && depth<11;
+        // The same neighbour should stay textured on a narrow phone.
+        const detail = !loading && length > Math.min(65, camera.focal * .095);
         if (detail) closeBirds.push({b,px,py,length,depth,opacity});
         else {
           const v = camera.facing(px,py,b.vx,b.vy,b.vz);
@@ -500,7 +503,6 @@ export function paint(ctx: CanvasRenderingContext2D, flock: Flock, width: number
   if (!camera) { ctx.globalAlpha=wideAlpha; return; }
   ctx.globalAlpha=1;
   if (eyes && !closeBirds.length) return;
-  const renderer=closeUpRenderer();
   renderer?.begin(width,height,camera.focal,!!eyes,flock.quality);
   const pass = flyby(cameraTime,width,height,camera.focal,focus.phase);
   if (!eyes && pass.alpha*mix>.01) {
@@ -509,7 +511,7 @@ export function paint(ctx: CanvasRenderingContext2D, flock: Flock, width: number
   }
   // Keep nearby silhouettes when a dense pocket surrounds the camera.
   // Preserve the nearest scanned pass, even if the GPU is struggling.
-  const budget=flock.quality<.92 ? 1 : 2;
+  const budget=Math.round(2+10*flock.quality);
   if (eyes && closeBirds.length>budget) {
     closeBirds.sort((a,b)=>a.depth-b.depth);
     for(const {b,px,py,length,opacity} of closeBirds.splice(budget)) {
@@ -549,20 +551,20 @@ export function paint(ctx: CanvasRenderingContext2D, flock: Flock, width: number
   }
   closeBirds.sort((a,b)=>b.depth-a.depth);
 
-  function draw({b,px,py,length,depth,opacity,pass,look=forward}:Subject) {
+  function draw({b,px,py,length,depth,opacity,pass,look=forward}:Subject, subjectIsNearest=false) {
     const v=pass ? {x:pass.vx,y:pass.vy,z:pass.vz} : camera!.facing(px,py,b.vx,b.vy,b.vz);
     const relativeRoll = eyes ? eyes.roll*mix*Math.tanh(v.z/30) : 0;
     const bank = pass?.bank ?? (eyes ? .82 : 1)*birdBank(b,time,flock.turn)+relativeRoll;
     const tailBank = pass?.tailBank ?? (flock.before.close
       ? (eyes ? .82 : 1)*(b.tailBank+(b.previousTail-b.tailBank)*behind)+relativeRoll : bank);
     const cycles=time*(9.55+1.7*b.radius)+b.phase/6.28+(pass ? .37 : 0);
-    if (renderer) renderer.draw(px,py,length,depth,v.x,v.y,v.z,cycles,bank,opacity,b.radius,width,height,tailBank,look);
+    if (renderer) renderer.draw(px,py,length,depth,v.x,v.y,v.z,cycles,bank,opacity,b.radius,width,height,tailBank,look,subjectIsNearest);
     else starling(ctx,px,py,length,v.x,v.y,v.z,cycles,bank,opacity,b.radius,camera!.focal,tailBank,look);
   }
   if (eyes) {
     // The distant canvas has its own soft focus. Keep the nearby meshes
     // sharp in a single pass, without two full-screen lens composites.
-    for (const bird of closeBirds) draw(bird);
+    for (const bird of closeBirds) draw(bird, bird === closeBirds.at(-1));
     return renderer?.canvas;
   }
   const aperture=Math.min(1.35,Math.max(.6,camera.focal/850));
