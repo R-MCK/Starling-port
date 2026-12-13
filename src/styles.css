@@ -12,6 +12,11 @@
   --bottom: clamp(28px, 5vh, 80px);
 }
 body, h1 { margin: 0 }
+/* A swipe steers or scatters the flock. Without this a phone claims the
+   gesture for scrolling and cancels it after the first movement. */
+html { overscroll-behavior: none }
+main { touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent }
+.field-notes { user-select: text; -webkit-user-select: text }
 main {
   position: fixed;
   inset: 0;

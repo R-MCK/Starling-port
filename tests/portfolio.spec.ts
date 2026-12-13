@@ -330,3 +330,27 @@ test("follows the same starling from each explanation to its rule", async ({page
     await page.getByRole("button",{name:"Done"}).click();
   }
 });
+
+test("lets a finger swipe reach the flock without the browser cancelling it", async ({page}, info) => {
+  test.skip(!info.project.use.hasTouch, "needs a touch screen");
+  await page.waitForTimeout(350);
+  await page.evaluate(() => {
+    const seen = (window as unknown as {seen:Record<string,number>}).seen = {};
+    for (const type of ["pointermove","pointercancel","pointerup"]) {
+      window.addEventListener(type, () => { seen[type] = (seen[type] ?? 0) + 1; }, true);
+    }
+  });
+  const {width,height} = page.viewportSize()!;
+  const touch = await page.context().newCDPSession(page);
+  // A vertical swipe is the one a phone would otherwise treat as a scroll.
+  await touch.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:width/2,y:height*.3}]});
+  for (let i=1;i<=10;i++) {
+    await touch.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:width/2+i,y:height*(.3+.03*i)}]});
+  }
+  await touch.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  const seen = await page.evaluate(() => (window as unknown as {seen:Record<string,number>}).seen);
+  expect(seen.pointercancel).toBeUndefined();
+  expect(seen.pointermove).toBe(10);
+  expect(seen.pointerup).toBe(1);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
