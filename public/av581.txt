@@ -1,0 +1,12 @@
+Starling (Sturnus Vulgaris), AV581
+The Watt Institution
+https://sketchfab.com/3d-models/starling-sturnus-vulgaris-6f8e0470329441d39d5c8681b9871911
+
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Adapted by Ryan McKay for this portfolio. The perched specimen was cropped,
+reposed and simplified for flight. The texture was resized and compressed.
+The animated wings and tail, head motion and lighting were added for this scene.
+The shoulder, wing and tail textures were projected from the original scan
+and remapped onto articulated feather geometry.

@@ -1,0 +1,240 @@
+import { expect, test, type Page } from "@playwright/test";
+
+test.beforeEach(async ({page}) => { await page.goto("/"); });
+
+test("keeps the full screen scene and controls visible", async ({page}, info) => {
+  const viewport = page.viewportSize()!;
+  const canvas = page.locator("canvas");
+  await expect(canvas).toBeVisible();
+  expect(await canvas.boundingBox()).toEqual({x:0, y:0, ...viewport});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+  for (const control of await page.locator("#root button, #root a").all()) {
+    await expect(control).toBeInViewport();
+    expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await control.focus();
+    expect(await control.evaluate(e => getComputedStyle(e).outlineStyle)).not.toBe("none");
+  }
+  await expect(page.getByRole("link", {name: "Get in touch"})).toHaveAttribute("href","mailto:r.mck.dev@proton.me");
+  await page.screenshot({path: `output/playwright/sky/${info.project.name}.png`});
+});
+
+async function snapshot(page: Page) {
+  return page.locator("canvas").evaluate(canvas => canvas.toDataURL());
+}
+
+test("honours reduced motion before animation begins", async ({page}) => {
+  await page.emulateMedia({reducedMotion: "reduce"});
+  await page.reload();
+  await expect(page.getByRole("button", {name: "Play murmuration"})).toBeVisible();
+  await page.waitForTimeout(250);
+  const still = await snapshot(page);
+  await page.waitForTimeout(250);
+  expect(await snapshot(page) === still).toBe(true);
+});
+
+test("animates, pauses and resumes the flock", async ({page}) => {
+  await page.waitForTimeout(250);
+  const first = await snapshot(page);
+  await expect.poll(async () => await snapshot(page) !== first).toBe(true);
+  await page.getByRole("button", {name: "Pause murmuration"}).click();
+  await page.waitForTimeout(250);
+  const paused = await snapshot(page);
+  await page.mouse.move(150, 300, {steps: 6});
+  await page.waitForTimeout(250);
+  expect(await snapshot(page) === paused).toBe(true);
+  await page.getByRole("button", {name: "Play murmuration"}).click();
+  await expect.poll(async () => await snapshot(page) !== paused).toBe(true);
+});
+
+test.describe("without JavaScript", () => {
+  test.use({javaScriptEnabled: false});
+  test("offers the headline and contact without retired sections", async ({page}) => {
+    await expect(page.getByRole("heading", {level:1})).toHaveText("Many moving parts, working as one.");
+    await expect(page.getByRole("link")).toHaveAttribute("href","mailto:r.mck.dev@proton.me");
+    await expect(page.locator("article, #work, #now")).toHaveCount(0);
+  });
+});
+
+test("stays on the starling scene even with an old ocean link", async ({page}) => {
+  await page.goto("/#ocean");
+  await expect(page.getByRole("heading")).toHaveText("Many moving parts, working as one.");
+  await expect(page.locator("nav, .next, .sea, .stop")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(page.viewportSize()!.height);
+  await page.mouse.wheel(0,1000);
+  await expect(page.getByRole("heading")).toBeInViewport();
+});
+
+test("Z toggles a paused close-up and Escape restores the original flock", async ({page}) => {
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.reload();
+  await page.waitForTimeout(250);
+  const wide = await snapshot(page);
+  await page.keyboard.press("Control+z");
+  expect(await snapshot(page) === wide).toBe(true);
+  await page.keyboard.press("z");
+  const credit = page.getByRole("link", {name: /The Watt Institution/});
+  await expect(credit).toBeVisible();
+  await expect(credit).toHaveAttribute("href", "/av581.txt");
+  const close = await snapshot(page);
+  expect(close !== wide).toBe(true);
+  await page.waitForTimeout(150);
+  expect(await snapshot(page) === close).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(credit).toHaveCount(0);
+  expect(await snapshot(page) === wide).toBe(true);
+  await page.keyboard.press("z");
+  await page.keyboard.press("z");
+  expect(await snapshot(page) === wide).toBe(true);
+});
+
+test("traces a real turn, returns to flight and allows early exit", async ({page}) => {
+  await page.goto("/?turn=1");
+  const trace = page.locator(".trace");
+  await page.waitForTimeout(350);
+  await trace.click();
+  await expect(trace).toHaveText("Stepping back");
+  await expect(trace).toHaveText("One bird turns");
+  await expect(trace).toHaveText(/birds in [0-9]+[.][0-9]+ s/);
+  await expect(trace).toHaveText("Trace a turn");
+  await page.keyboard.press("t");
+  await expect(trace).toHaveText("Stepping back");
+  await page.keyboard.press("Escape");
+  await expect(trace).toHaveText("Trace a turn");
+  await page.getByRole("button",{name:"Pause murmuration"}).click();
+  await expect(trace).toBeHidden();
+});
+
+test("opens notes for the traced bird and enters its viewpoint", async ({page}) => {
+  await page.goto("/?turn=1");
+  await page.waitForTimeout(350);
+  await page.locator(".trace").click();
+  await expect(page.locator(".trace")).toHaveText("One bird turns");
+  await page.getByRole("button",{name:"Behind the magic"}).click();
+  const notes=page.getByRole("dialog");
+  await expect(notes).toContainText("milliseconds of simulated flight");
+  const bird=(await notes.innerText()).match(/starling #(\d+)/)?.[1];
+  expect(bird).toBeTruthy();
+  await notes.getByRole("button",{name:"Fly as starling #"+bird}).click();
+  await expect(notes).toBeHidden();
+  await expect(page.getByRole("button",{name:"Back to sky"})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button",{name:"Through their eyes"})).toBeVisible();
+});
+
+test("keeps first-person controls and scan credit separated during flight", async ({page}) => {
+  // Hold back the first resize notification to exercise immediate entry.
+  await page.addInitScript(() => {
+    window.ResizeObserver = class extends ResizeObserver {
+      override observe() {}
+    };
+  });
+  const errors:string[]=[];
+  page.on("pageerror", error=>errors.push(error.message));
+  await page.goto("/?turn=1");
+  await page.getByRole("button",{name:"Through their eyes"}).waitFor();
+  await page.keyboard.press("e");
+  const exit = page.getByRole("button",{name:"Back to sky"});
+  const credit = page.locator(".scan-credit");
+  await expect(exit).toBeInViewport();
+  await expect(credit).toBeInViewport();
+  const box = (await credit.boundingBox())!;
+  for (const control of [exit,page.getByRole("button",{name:"Behind the magic"}),page.locator(".motion")]) {
+    const rect = (await control.boundingBox())!;
+    expect(box.x+box.width<=rect.x || rect.x+rect.width<=box.x ||
+      box.y+box.height<=rect.y || rect.y+rect.height<=box.y).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(credit).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("opens the wing study from the homepage and returns to the sky", async ({page}) => {
+  await expect(page.getByText("AI & Automation System Architect")).toBeVisible();
+  await page.getByRole("button",{name:"Behind the magic"}).click();
+  const notes=page.getByRole("dialog");
+  await expect(notes.getByRole("heading",{name:"How I built the flock"})).toBeVisible();
+  const study=notes.locator("canvas");
+  await expect(study).toBeVisible();
+  expect(await study.evaluate(canvas=>{
+    const pixels=canvas.getContext("2d")!.getImageData(0,0,800,160).data;
+    return [0,1,2,3].every(i=>pixels.some((value,n)=>n%4===3 && Math.floor(n/800)%4===i && value>0));
+  })).toBe(true);
+  await notes.getByRole("button",{name:/Fly as starling/}).click();
+  await expect(page.getByRole("button",{name:"Back to sky"})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button",{name:"Through their eyes"})).toBeVisible();
+});
+
+test("adjusts live flock rules, keeps them on exit and restores defaults", async ({page})=>{
+  const open=async()=>{
+    await page.getByRole("button",{name:"Behind the magic"}).click();
+    await page.getByRole("button",{name:"Play with the rules"}).click();
+  };
+  await open();
+  const panel=page.getByRole("region",{name:"Flock rules"});
+  const neighbours=panel.getByRole("slider",{name:"Neighbours"});
+  const alignment=panel.getByRole("slider",{name:"Alignment"});
+  const spacing=panel.getByRole("slider",{name:"Spacing"});
+  await expect(neighbours).toBeFocused();
+  await neighbours.press("Home");
+  await alignment.press("Home");
+  await spacing.press("End");
+  await panel.getByText("Scatter").click();
+  const sky=page.locator(".sky canvas").first();
+  const frame=()=>sky.evaluate((el:HTMLCanvasElement)=>el.toDataURL());
+  const current=await frame();
+  await expect.poll(async()=>await frame()!==current).toBe(true);
+  await panel.getByText("Done").click();
+  await open();
+  await expect(neighbours).toHaveValue("1");
+  await expect(alignment).toHaveValue("0");
+  await expect(spacing).toHaveValue("145");
+  await panel.getByText("Reset").click();
+  await expect(neighbours).toHaveValue("7");
+  await expect(alignment).toHaveValue("100");
+  await expect(spacing).toHaveValue("100");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button",{name:"Behind the magic"})).toBeFocused();
+});
+
+test("waits for play before applying motion in the rules panel", async ({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.reload();
+  await page.getByText("Behind the magic").click();
+  await page.getByText("Play with the rules").click();
+  const panel=page.locator(".rule-panel");
+  await expect(panel.getByText("Scatter")).toBeDisabled();
+  await panel.getByLabel("Alignment").press("End");
+  await panel.getByRole("button",{name:"Play"}).click();
+  await expect(panel.getByText("Scatter")).toBeEnabled();
+  await panel.getByText("Pause").click();
+  await expect(panel.getByLabel("Alignment")).toHaveValue("200");
+});
+
+test("inspects neighbours and previews rule changes without starting motion", async ({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.reload();
+  await page.getByText("Behind the magic").click();
+  await page.getByText("Play with the rules").click();
+  const caption=page.locator(".bird-study strong");
+  await expect(caption).toHaveText(/Bird #\d+/);
+  const initial=await caption.textContent();
+  await page.getByText("Pick another").click();
+  await expect(caption).not.toHaveText(initial!);
+  const id=(await caption.innerText()).split(" · ")[0];
+  await page.getByLabel("Neighbours",{exact:true}).press("Home");
+  await expect(caption).toHaveText(id+" · 1 neighbour");
+  await expect(page.locator(".bird-study canvas")).toHaveCount(0);
+  const map=()=>page.locator(".sky canvas").first().evaluate((el:HTMLCanvasElement)=>el.toDataURL());
+  const image=await map();
+  await page.getByLabel("Spacing",{exact:true}).press("End");
+  expect(await map()===image).toBe(false);
+  const close=await map();
+  await page.getByText("Whole flock").click();
+  expect(await map()).not.toEqual(close);
+  await page.getByText("Zoom in",{exact:true}).click();
+  expect(await map()===close).toBe(true);
+  await expect(page.getByText("Scatter",{exact:true})).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".bird-study")).toHaveCount(0);
+});

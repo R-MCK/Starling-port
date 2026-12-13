@@ -1,0 +1,6 @@
+node_modules/
+dist/
+qa-*.png
+.codex-reference-images/
+output/
+.playwright-cli/
