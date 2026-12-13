@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { defaultRules, step, type FlightRules } from "./flight";
+import { defaultRules, signalFacts, step, type FlightRules } from "./flight";
 import type { Moment } from "./trace";
 import { WingStudy } from "./WingStudy";
 
@@ -16,9 +16,10 @@ function SignalPath({events}:Pick<Moment,"events">) {
   </svg>;
 }
 
-type Props = {experiment:(mode:keyof FlightRules)=>void; moment:Moment; fly:()=>void; inFlight:boolean; paused:boolean};
+type Props = {experiment:(mode:keyof FlightRules)=>void; moment:Moment; fly:()=>void; trace?:()=>void; inFlight:boolean; paused:boolean};
 
-export function FieldNotes({moment, fly, inFlight, experiment, paused}:Props) {
+export function FieldNotes({moment, fly, trace, inFlight, experiment, paused}:Props) {
+  const signal = signalFacts();
   const {events, bird, neighbours, total} = moment;
   const last = events.at(-1);
   const [section, open] = useState(0);
@@ -28,6 +29,8 @@ export function FieldNotes({moment, fly, inFlight, experiment, paused}:Props) {
       <SignalPath events={events}/>
     </>}] : []),
     {name:"How one bird decides", body:<>
+      <p>No bird sees the whole flock. Each one keeps its own position, velocity and wingbeat, and reads only its nearest neighbours in 3D. It re-checks who they are {signal.neighbourChecks} times a second.</p>
+      <p>Every bird reads the same snapshot before any of them moves, and a small random nudge keeps two birds from flying alike.</p>
       <p>Starling #{bird+1} {last ? "had" : "has"} {neighbours} {neighbours===1?"neighbour":"neighbours"} {last ? "in the replay" : "in its group"}. Pick a rule to see it in action.</p>
       <div className="decision-links">
         <button onClick={()=>experiment("neighbours")}><strong>Neighbours</strong>Watch the closest birds.</button>
@@ -36,6 +39,19 @@ export function FieldNotes({moment, fly, inFlight, experiment, paused}:Props) {
       </div>
     </>},
     {name:"How a turn spreads", body:<p>I used <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2234121/" target="_blank" rel="noopener">field research</a> to set a starting limit of {defaultRules.neighbours} neighbours. When one bird turns, others adjust to its new direction. Their neighbours follow in turn. I also send a turning cue across the flock to shape the big sweeping banks.</p>},
+    {name:"How an alarm travels", body:<>
+      <p>Flick through the flock and the birds you touch raise an alarm. Nothing tells the rest. A calm bird picks it up only when one of its own neighbours is carrying it. Then it banks and passes it on.</p>
+      <dl className="signal-facts">
+        <dt>{signal.hopMs} ms</dt><dd>One link per simulation step. All birds listen first, then all react.</dd>
+        <dt>{signal.threshold}%</dt><dd>The strength a neighbour’s alarm needs to be heard. A fresh one fades below this in about {signal.heardForMs} ms.</dd>
+        <dt>−{signal.lossPerHop}%</dt><dd>Lost at each handoff, so one chain fades out after about {signal.longestChain} handoffs.</dd>
+        <dt>{signal.recovery} s</dt><dd>Recovery. A bird that has reacted ignores new alarms, so the wave cannot bounce back.</dd>
+      </dl>
+      <p>Listening runs one way. A bird can follow a neighbour that is not following it. Each alarm stores the bird it came from, so the gold path in a trace is the recorded chain of cause.</p>
+      {trace && <div className="decision-links">
+        <button onClick={trace}><strong>Trace a turn</strong>Watch one alarm cross the flock.</button>
+      </div>}
+    </>},
     {name:"From a scan to a wingbeat", body:<p>I reshaped a perched starling from <a href="/av581.txt" target="_blank" rel="noopener">the Watt Institution</a> for flight. I built moving wings and a tail using its feather textures. Pause the wingbeat and drag the slider to see the tips bend after the wrist turns.</p>},
     {name:"What I changed after testing", body:<p>I built the simulation with Codex and used Claude and Gemini to review flight studies. I softened a stiff wrist and cut a gold shimmer. Now a bank reveals more wing, sending <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4564680/" target="_blank" rel="noopener">a shadow through the flock</a>.</p>},
   ];

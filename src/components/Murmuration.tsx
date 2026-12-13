@@ -32,7 +32,7 @@ export function Murmuration() {
     inspection.current.tracking=value;
     setTracking(value);
   };
-  const actions = useRef<{refresh:()=>void; next:()=>void; fly:(id?:number)=>void; notes:()=>void; experiment:(id:number,mode:Inspection["mode"])=>void; pulse:()=>void}>(null);
+  const actions = useRef<{refresh:()=>void; next:()=>void; fly:(id?:number)=>void; notes:()=>void; trace:()=>void; experiment:(id:number,mode:Inspection["mode"])=>void; pulse:()=>void}>(null);
   const traceButton = useRef<HTMLButtonElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [credit, setCredit] = useState(false);
@@ -352,6 +352,8 @@ export function Murmuration() {
         }
       },
       fly: (id) => changeView(true,id ?? lastTrace.current?.bird),
+      // Closing the notes resumes flight. An open replay simply comes back.
+      trace: () => { dialog?.close(); if (!trace?.busy) request(); },
       experiment: (id,mode) => {
         const view=inspection.current;
         view.camera.reset();
@@ -447,7 +449,7 @@ export function Murmuration() {
       exit={()=>transport.current?.exit()} fly={id=>actions.current?.fly(id)}
       notes={()=>actions.current?.notes()}/>}
     {showTurn && <dialog ref={notes} onClose={()=>setMoment(undefined)} className="field-notes" aria-labelledby="field-title">
-      {moment && <FieldNotes paused={paused} experiment={mode=>actions.current?.experiment(moment.bird,mode)} moment={moment} inFlight={view!=="sky"} fly={()=>{
+      {moment && <FieldNotes paused={paused} trace={!paused && view==="sky" ? ()=>actions.current?.trace() : undefined} experiment={mode=>actions.current?.experiment(moment.bird,mode)} moment={moment} inFlight={view!=="sky"} fly={()=>{
         notes.current?.close();
         if (view==="sky") actions.current?.fly(moment.bird);
       }}/>}

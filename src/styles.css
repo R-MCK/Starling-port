@@ -283,6 +283,10 @@ main:has(.rule-panel) :is(h1,.motion,.flight-tools) { display:none }
 .decision-links strong { font-weight:500; color:#ffcb9e }
 .decision-links button:hover { color:white; background:#ffffff0a }
 .rule-controls label[data-active=true] { color:#ffceaa }
+.chapter p + p,.chapter dl + p { margin-top:8px }
+.signal-facts { display:grid; grid-template-columns:auto 1fr; gap:7px 14px; margin:12px 0; padding:10px 0; border-block:1px solid #ffffff19; font-size:13px }
+.signal-facts dt { color:#ffcb9e; font:12px/1.65 ui-monospace,monospace; white-space:nowrap }
+.signal-facts dd { margin:0; color:#c6cdd2 }
 @media (max-width:760px) {
   .decision-links button { grid-template-columns:76px 1fr auto; gap:5px }
 }

@@ -131,6 +131,22 @@ test("flies as the individual bird at a chosen point in the replay", async ({pag
   await expect(page.locator(".scan-credit")).toBeVisible();
 });
 
+test("explains how an alarm travels and starts a trace from the notes", async ({page}) => {
+  await page.goto("/?turn=1");
+  await page.waitForTimeout(350);
+  await page.getByRole("button",{name:"Behind the magic"}).click();
+  const notes=page.getByRole("dialog");
+  await expect(notes.getByText(/No bird sees the whole flock/)).toBeVisible();
+  await notes.getByRole("button",{name:/How an alarm travels/}).click();
+  await expect(notes.getByText("33 ms")).toBeVisible();
+  await expect(notes.getByText(/Recovery\. A bird that has reacted ignores new alarms/)).toBeVisible();
+  const chapter=notes.locator(".chapter:not([hidden])");
+  expect(await notes.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true);
+  await chapter.getByRole("button",{name:/Trace a turn/}).click();
+  await expect(notes).toBeHidden();
+  await expect(page.locator(".turn-replay")).toBeVisible();
+});
+
 test("opens notes for the traced bird and enters its viewpoint", async ({page}) => {
   await page.goto("/?turn=1");
   await page.waitForTimeout(350);
