@@ -1,11 +1,12 @@
 import { loadSpecimen } from "./specimen";
 import { heading, landscape } from "./camera";
-import { drawInspection, openingBird, pickBird, type Inspection } from "./neighbourView";
+import { drawInspection, neighbourhood, openingBird, pickBird, type Inspection } from "./neighbourView";
 import { Density, Horizon, population } from "./density";
 import { TrackingCamera } from "./trackingCamera";
 import { RulePanel } from "./RulePanel";
 import { FieldNotes } from "./FieldNotes";
-import { Trace, type Moment } from "./trace";
+import { TurnReplay } from "./TurnReplay";
+import { Trace, type Moment, type Replay } from "./trace";
 import { closeUpRenderer } from "./model";
 import { chooseBird, follow, lagged, makeFlock, paint, prepareNeighbours, scatter, step, Stroke, type Sample } from "./flight";
 import { useEffect, useRef, useState } from "react";
@@ -20,6 +21,8 @@ export function Murmuration() {
   const panel = useRef<HTMLElement>(null);
   const notesButton = useRef<HTMLButtonElement>(null);
   const [editing,setEditing] = useState(false);
+  const [replay,setReplay] = useState<Replay>();
+  const transport = useRef<{seek:(i:number)=>void; toggle:()=>void; exit:()=>void} | null>(null);
   const lastTrace = useRef<Moment | undefined>(undefined);
   const [moment,setMoment] = useState<Moment>();
   const [view,setView] = useState<"sky"|"eyes"|"zoom">("sky");
@@ -29,7 +32,7 @@ export function Murmuration() {
     inspection.current.tracking=value;
     setTracking(value);
   };
-  const actions = useRef<{refresh:()=>void; next:()=>void; fly:(id?:number)=>void; notes:()=>void; experiment:(id:number)=>void; pulse:()=>void}>(null);
+  const actions = useRef<{refresh:()=>void; next:()=>void; fly:(id?:number)=>void; notes:()=>void; experiment:(id:number,mode:Inspection["mode"])=>void; pulse:()=>void}>(null);
   const traceButton = useRef<HTMLButtonElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [credit, setCredit] = useState(false);
@@ -49,7 +52,7 @@ export function Murmuration() {
     observer.observe(controls);
     window.addEventListener("resize",measure);
     measure();
-    controls.querySelector("input")?.focus({preventScroll:true});
+    controls.querySelector<HTMLInputElement>('input[name="'+inspection.current.mode+'"]')?.focus({preventScroll:true});
     return () => {
       observer.disconnect();
       window.removeEventListener("resize",measure);
@@ -81,6 +84,7 @@ export function Murmuration() {
     const counts=population(el.clientWidth);
     const flock = simulation.current ??= makeFlock(counts.main, undefined, showTurn);
     const distant=horizon.current ??= new Horizon(counts.horizon);
+    setReplay(undefined);
     const trace = showTurn && !paused ? new Trace(flock) : undefined;
     setLabel(zoomed.current ? "" : invitation);
     let pending = 0;
@@ -120,18 +124,25 @@ export function Murmuration() {
     const request = (event?: MouseEvent) => {
       if (panel.current || !trace || zoomed.current || flock.close) return;
       clearPointer();
+      const rect = el.getBoundingClientRect();
+      const point = event ? {x:event.clientX-rect.left, y:event.clientY-rect.top} : undefined;
       if (trace.busy) {
+        if(point && trace.replay) {
+          if(trace.pick(point)) sync();
+          return;
+        }
         trace.cancel();
+        setReplay(undefined);
+        sync();
         setLabel(invitation);
         return;
       }
-      const rect = el.getBoundingClientRect();
-      const point = event ? {x:event.clientX-rect.left, y:event.clientY-rect.top} : undefined;
       if (point && !flock.birds.some(b => Math.hypot(b.screenX-point.x,b.screenY-point.y)<55)) return;
       trace.request(point);
-      if (trace.busy) setLabel("Following the turn…");
+      if (trace.busy) setLabel(trace.playing ? "Stepping back" : "Starting a signal…");
     };
     const click = (event: MouseEvent) => {
+      if (notes.current?.open || (event.target instanceof Element && event.target.closest(".turn-replay,dialog"))) return;
       if (panel.current) {
         if ((!paused && dragged && event.detail>0) || flock.close || !(event.target instanceof Element) ||
             event.target.closest("a,button,.rule-panel,dialog")) return;
@@ -206,9 +217,12 @@ export function Murmuration() {
     const dialog = notes.current;
     const changeView = (eyes:boolean, id?:number) => {
       const entering = !zoomed.current;
+      const fromReplay=trace?.playing;
       zoomed.current = entering;
       trace?.reset();
+      setReplay(undefined);
       setLabel(entering ? "" : invitation);
+      if (fromReplay) sync();
       setView(entering ? (eyes ? "eyes" : "zoom") : "sky");
       if (entering) {
         chooseBird(flock,latest ?? previous ?? {x:width*.5,y:height*.42},width,height,eyes);
@@ -226,6 +240,7 @@ export function Murmuration() {
     };
     const key = (event: KeyboardEvent) => {
       if (dialog?.open) return;
+      if (event.key==="Escape" && trace?.busy) return request();
       if (panel.current) {
         if (event.key === "Escape") setEditing(false);
         return;
@@ -235,18 +250,19 @@ export function Murmuration() {
           (event.target instanceof HTMLElement && (event.target.isContentEditable ||
             event.target.matches("input,textarea,select")))) return;
       if (event.key.toLowerCase() === "t" && trace) return request();
-      if (event.key === "Escape" && trace?.busy) return request();
-      if (showTurn && event.key.toLowerCase() === "e") return actions.current?.fly();
+
+      if (showTurn && event.key.toLowerCase() === "e") return actions.current?.fly(trace?.replay?.moment.events[trace.replay.index].bird);
       if (event.key.toLowerCase() === "z" || (event.key === "Escape" && zoomed.current)) changeView(false);
     };
     const tick = (now: number) => {
       if (trace?.playing) {
         if (trace.moment) lastTrace.current = trace.moment;
-        const text = trace.draw(ctx,width,height,last ? Math.min(75,now-last) : 0,distant);
+        const state = trace.draw(ctx,width,height,last ? Math.min(75,now-last) : 0,distant);
         last = now;
-        setLabel(text || invitation);
-        if (text) {
-          frame = requestAnimationFrame(tick);
+        setReplay(state);
+        setLabel(trace.playing ? "Stepping back" : invitation);
+        if (trace.playing) {
+          if (!state?.paused) frame = requestAnimationFrame(tick);
           return;
         }
       }
@@ -291,8 +307,11 @@ export function Murmuration() {
       frame = requestAnimationFrame(tick);
     };
     const sizeCanvas = () => {
+      if(width===el.clientWidth && height===el.clientHeight) return;
+      const wasPlaying=trace?.playing;
       clearPointer();
       trace?.reset();
+      setReplay(undefined);
       setLabel(zoomed.current ? "" : invitation);
       width = Math.max(1,el.clientWidth);
       height = Math.max(1,el.clientHeight);
@@ -301,6 +320,7 @@ export function Murmuration() {
       el.height = Math.round(height * scale);
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       draw();
+      if(wasPlaying) sync();
     };
     const resize = new ResizeObserver(sizeCanvas);
     const sync = () => {
@@ -308,6 +328,11 @@ export function Murmuration() {
       if (!visible || document.hidden) clearPointer();
       last = 0;
       if (visible && !paused && !document.hidden && !dialog?.open) frame = requestAnimationFrame(tick);
+    };
+    transport.current = {
+      seek: index=>{trace?.seek(index);sync();},
+      toggle: ()=>{trace?.toggle();sync();},
+      exit: ()=>request(),
     };
     actions.current = {
       refresh: () => { if (paused) draw(); },
@@ -327,13 +352,14 @@ export function Murmuration() {
         }
       },
       fly: (id) => changeView(true,id ?? lastTrace.current?.bird),
-      experiment: (id) => {
+      experiment: (id,mode) => {
         const view=inspection.current;
         view.camera.reset();
-        view.mode="neighbours";
+        view.mode=mode;
         track(true);
         view.id=id;
         trace?.reset();
+        setReplay(undefined);
         clearPointer();
         if (zoomed.current) changeView(false);
         setLabel(invitation);
@@ -352,7 +378,7 @@ export function Murmuration() {
         if (chosen) setMoment(chosen);
         else {
           const bird = flock.birds[flock.focus] ?? flock.birds[openingBird(flock,width,height)];
-          setMoment({bird:bird.id, neighbours:bird.degree, total:flock.birds.length, events:[]});
+          setMoment({bird:bird.id, neighbours:neighbourhood(flock,bird.id).links.length, total:flock.birds.length, events:[]});
         }
         clearPointer();
         dialog.showModal();
@@ -381,6 +407,7 @@ export function Murmuration() {
     document.addEventListener("visibilitychange", sync);
     return () => {
       dialog?.removeEventListener("close",sync);
+      transport.current = null;
       actions.current = null;
       button?.removeEventListener("click", autoTrace);
       window.removeEventListener("click", click);
@@ -415,8 +442,12 @@ export function Murmuration() {
     </button>
     <button ref={notesButton} onClick={()=>actions.current?.notes()}>Behind the magic</button>
     </div>}
+    {replay && <TurnReplay replay={replay}
+      toggle={()=>transport.current?.toggle()} seek={i=>transport.current?.seek(i)}
+      exit={()=>transport.current?.exit()} fly={id=>actions.current?.fly(id)}
+      notes={()=>actions.current?.notes()}/>}
     {showTurn && <dialog ref={notes} onClose={()=>setMoment(undefined)} className="field-notes" aria-labelledby="field-title">
-      {moment && <FieldNotes paused={paused} experiment={()=>actions.current?.experiment(moment.bird)} moment={moment} inFlight={view!=="sky"} fly={()=>{
+      {moment && <FieldNotes paused={paused} experiment={mode=>actions.current?.experiment(moment.bird,mode)} moment={moment} inFlight={view!=="sky"} fly={()=>{
         notes.current?.close();
         if (view==="sky") actions.current?.fly(moment.bird);
       }}/>}

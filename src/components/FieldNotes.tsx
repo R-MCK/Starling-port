@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { defaultRules, step, type FlightRules } from "./flight";
 import type { Moment } from "./trace";
 import { WingStudy } from "./WingStudy";
 
@@ -15,17 +16,26 @@ function SignalPath({events}:Pick<Moment,"events">) {
   </svg>;
 }
 
-type Props = {experiment:()=>void; moment:Moment; fly:()=>void; inFlight:boolean; paused:boolean};
+type Props = {experiment:(mode:keyof FlightRules)=>void; moment:Moment; fly:()=>void; inFlight:boolean; paused:boolean};
 
 export function FieldNotes({moment, fly, inFlight, experiment, paused}:Props) {
   const {events, bird, neighbours, total} = moment;
   const last = events.at(-1);
   const [section, open] = useState(0);
   const chapters = [
-    {name:last ? "Your turn, traced" : "How a turn spreads", body:last ? <>
-      <p>The signal passed through {events.length} birds in {last.ms} milliseconds of simulated flight. It reached starling #{bird+1} last.</p>
+    ...(last ? [{name:"Your turn, traced", body:<>
+      <p>One alarm reached {last.reached.toLocaleString("en-GB")} birds in {last.ms} milliseconds of simulated flight. The gold path connects {events.length} of them, ending at starling #{bird+1}.</p>
       <SignalPath events={events}/>
-    </> : <p>Starling #{bird+1} follows {neighbours} {neighbours===1?"neighbour":"neighbours"}. Based on <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2234121/" target="_blank" rel="noopener">field research</a>, I set the limit at seven. Try {neighbours===1?"raising it to seven":"lowering it to one"} and scatter the flock.</p>},
+    </>}] : []),
+    {name:"How one bird decides", body:<>
+      <p>Starling #{bird+1} {last ? "had" : "has"} {neighbours} {neighbours===1?"neighbour":"neighbours"} {last ? "in the replay" : "in its group"}. Pick a rule to see it in action.</p>
+      <div className="decision-links">
+        <button onClick={()=>experiment("neighbours")}><strong>Neighbours</strong>Watch the closest birds.</button>
+        <button onClick={()=>experiment("alignment")}><strong>Alignment</strong>Match their speed and direction.</button>
+        <button onClick={()=>experiment("spacing")}><strong>Spacing</strong>Stay close, but steer away if crowded.</button>
+      </div>
+    </>},
+    {name:"How a turn spreads", body:<p>I used <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2234121/" target="_blank" rel="noopener">field research</a> to set a starting limit of {defaultRules.neighbours} neighbours. When one bird turns, others adjust to its new direction. Their neighbours follow in turn. I also send a turning cue across the flock to shape the big sweeping banks.</p>},
     {name:"From a scan to a wingbeat", body:<p>I reshaped a perched starling from <a href="/av581.txt" target="_blank" rel="noopener">the Watt Institution</a> for flight. I built moving wings and a tail using its feather textures. Pause the wingbeat and drag the slider to see the tips bend after the wrist turns.</p>},
     {name:"What I changed after testing", body:<p>I built the simulation with Codex and used Claude and Gemini to review flight studies. I softened a stiff wrist and cut a gold shimmer. Now a bank reveals more wing, sending <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4564680/" target="_blank" rel="noopener">a shadow through the flock</a>.</p>},
   ];
@@ -35,7 +45,7 @@ export function FieldNotes({moment, fly, inFlight, experiment, paused}:Props) {
     <div className="notes-copy">
       <div className="notes-kicker">Behind the magic</div>
       <h2 id="field-title">How I built the flock</h2>
-      <p className="notes-intro">I built a flock of {total.toLocaleString("en-GB")} birds. Every turn starts with a handful of neighbours.</p>
+      <p className="notes-intro">I simulate {total.toLocaleString("en-GB")} individual birds in 3D. Each one adjusts its speed and direction {Math.round(1/step)} times a second.</p>
       <div className="chapters">
         {chapters.map(({name,body},i)=><div key={name}>
           <button aria-expanded={section===i} aria-controls={"chapter-"+i} onClick={()=>open(section===i ? -1 : i)}>
@@ -45,7 +55,7 @@ export function FieldNotes({moment, fly, inFlight, experiment, paused}:Props) {
         </div>)}
       </div>
       <div className="notes-actions">
-        <button className="experiment" onClick={experiment}>Play with the rules <span aria-hidden="true">↗</span></button>
+        <button className="experiment" onClick={()=>experiment("neighbours")}>Play with the rules <span aria-hidden="true">↗</span></button>
         <button className="notes-fly" onClick={fly}>{inFlight ? "Return to flight" : "Fly as starling #"+(bird+1)} <span aria-hidden="true">↗</span></button>
       </div>
     </div>

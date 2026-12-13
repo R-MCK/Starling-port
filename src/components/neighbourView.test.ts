@@ -1,6 +1,6 @@
 import {expect,it} from "vitest";
 import {advance,makeFlock,prepareNeighbours} from "./flight";
-import {inspectionCamera,neighbourhood,openingBird,pickBird} from "./neighbourView";
+import {explainDecision,inspectionCamera,neighbourhood,openingBird,pickBird} from "./neighbourView";
 
 it("previews real neighbours before playback and excludes a bird projected from far behind",()=>{
   const f=makeFlock(4,3);
@@ -53,4 +53,21 @@ it("prefers a highlighted neighbour over a background bird under the pointer",()
   f.birds[2].screenX=100;
   expect(pickBird(f,100,0,32,0)).toBe(1);
   expect(pickBird(f,100,0)).toBe(2);
+});
+
+it("explains the selected bird's real spacing and alignment settings",()=>{
+  const f=makeFlock(3,3);
+  f.birds.forEach((b,i)=>Object.assign(b,{x:0,y:0,z:i*6}));
+  prepareNeighbours(f);
+  const explain=(mode:"spacing"|"alignment")=>explainDecision(mode,f.rules,neighbourhood(f,0).links);
+  expect(explain("spacing")).toContain("1 neighbour is");
+  f.rules.spacing=145;
+  expect(explain("spacing")).toContain("2 neighbours are");
+  f.rules.neighbours=1;
+  expect(explain("spacing")).toContain("1 neighbour is");
+  f.rules.spacing=60;
+  expect(explain("spacing")).toContain("outside");
+  f.rules.alignment=0;
+  expect(explain("alignment")).toContain("Alignment is off");
+  expect(explainDecision("spacing",f.rules,[])).toContain("No neighbours");
 });

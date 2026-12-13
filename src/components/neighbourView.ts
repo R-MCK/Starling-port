@@ -12,6 +12,7 @@ export type Inspection = {
   camera:TrackingCamera;
   bottom:number;
   caption:HTMLElement|null;
+  explanation?:HTMLElement|null;
 };
 
 export function pickBird(f:Flock,x:number,y:number,limit=32,selected=-1) {
@@ -69,6 +70,23 @@ export function neighbourhood(f:Flock,id:number) {
   return {b,links,radius};
 }
 
+// Describe the same links and 3D separation test that the overlay draws.
+export function explainDecision(mode:Inspection["mode"], rules:FlightRules, links:ReturnType<typeof neighbourhood>["links"]) {
+  if (!links.length) return "No neighbours in range. The flock still draws this bird back towards the centre.";
+  if (mode==="alignment") {
+    if (!rules.alignment) return "Alignment is off. This bird still keeps its distance, but ignores its neighbours’ speed and direction.";
+    return "The arrows show each neighbour’s heading. Longer arrows mean a stronger pull to match their movement.";
+  }
+  if (mode==="spacing") {
+    const close = links.filter(link=>link.inside).length;
+    if (!close) return "All neighbours are outside this bird’s personal space. Spacing draws it closer to them.";
+    return (close===1 ? "1 neighbour is" : close+" neighbours are") +
+      " too close in 3D. Red links show where this bird steers away.";
+  }
+  return (links.length===1 ? "This bird tracks one neighbour." : "This bird combines the movements of the linked neighbours.") +
+    " Tap a linked bird to follow it.";
+}
+
 function circle(ctx:CanvasRenderingContext2D,x:number,y:number,r:number) {
   ctx.beginPath(); ctx.arc(x,y,r,0,2*Math.PI);
 }
@@ -98,6 +116,10 @@ export function drawInspection(ctx:CanvasRenderingContext2D,f:Flock,view:Inspect
   const {b,links,radius}=neighbourhood(f,view.id);
   const caption="Bird #"+(b.id+1)+" · "+links.length+(links.length===1?" neighbour":" neighbours");
   if(view.caption.textContent!==caption) view.caption.textContent=caption;
+  if (view.explanation) {
+    const text=view.tracking ? explainDecision(view.mode,f.rules,links) : "Tap a bird to zoom in and follow its neighbours.";
+    if(view.explanation.textContent!==text) view.explanation.textContent=text;
+  }
   const gold="#ffdb85", mint="#b4ffea", coral="#ff5544";
   ctx.save();
   const camera=view.camera;

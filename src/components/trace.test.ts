@@ -53,8 +53,31 @@ it("holds at the origin and spends the same time on older and newer transfers", 
     expect(playback(0,10,24,now).at).toBe(now);
     expect(playback(820,10,24,now).at).toBe(10);
     expect(playback(1140,10,24,now).at).toBe(10);
-    expect(playback(2430,10,24,now).at).toBeCloseTo(17);
-    expect(playback(3720,10,24,now).at).toBe(24);
-    expect(playback(4570,10,24,now)).toMatchObject({at:now,focus:0,done:true});
+    expect(playback(1540+7*430,10,24,now).at).toBe(17);
+    expect(playback(1540+14*430,10,24,now)).toMatchObject({at:24,focus:1,done:true});
+    expect(playback(15000,10,24,now).at).toBe(24);
   }
+});
+
+it("counts branches from the selected origin without including a simultaneous alarm",()=>{
+  const f=makeFlock(6,31,true);
+  f.birds.forEach((b,i)=>Object.assign(b,{
+    x:[0,10,-10,20,100,110][i],y:0,z:0,vx:80,vy:0,vz:0,screenX:i*30,screenY:0,
+  }));
+  const trace=new Trace(f);
+  f.birds[0].incoming=f.birds[4].incoming=1;
+  for(let i=0;i<3;i++){advance(f);trace.record();}
+  trace.request({x:90,y:0});
+  expect(trace.moment?.events.map(e=>[e.bird,e.ms,e.reached])).toEqual([
+    [0,0,1],[1,33,3],[3,67,4],
+  ]);
+});
+
+it("can start a demonstration before the first animation frame",()=>{
+  const f=line();
+  const trace=new Trace(f);
+  trace.request();
+  expect(trace.busy).toBe(true);
+  for(let i=0;i<15;i++){advance(f);trace.record();}
+  expect(trace.playing).toBe(true);
 });

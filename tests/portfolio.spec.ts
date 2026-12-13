@@ -87,14 +87,28 @@ test("Z toggles a paused close-up and Escape restores the original flock", async
   expect(await snapshot(page) === wide).toBe(true);
 });
 
-test("traces a real turn, returns to flight and allows early exit", async ({page}) => {
-  await page.goto("/?turn=1");
-  const trace = page.locator(".trace");
-  await page.waitForTimeout(350);
+test("scrubs the recorded alarm and returns to live flight", async ({page}) => {
+  const trace=page.locator(".trace");
   await trace.click();
-  await expect(trace).toHaveText("Stepping back");
-  await expect(trace).toHaveText("One bird turns");
-  await expect(trace).toHaveText(/birds in [0-9]+[.][0-9]+ s/);
+  const panel=page.getByRole("region",{name:"Turn replay"});
+  await panel.getByRole("button",{name:"Pause",exact:true}).click();
+  const slider=panel.getByRole("slider",{name:"Signal path"});
+  await slider.press("Home");
+  await expect(panel).toContainText("0 ms · 1 bird reached");
+  await panel.getByRole("button",{name:"Next bird"}).click();
+  await expect(panel).toContainText("33 ms");
+  await expect(panel.getByRole("heading")).toHaveText(/Bird #\d+ alerted #\d+/);
+  await slider.press("End");
+  const replay=panel.getByRole("button",{name:"Replay",exact:true});
+  await expect(replay).toBeVisible();
+  const final=await panel.getByRole("heading").innerText();
+  await panel.getByRole("button",{name:"Previous bird"}).click();
+  await panel.getByRole("button",{name:"Play",exact:true}).click();
+  await expect(replay).toBeVisible();
+  await expect(panel.getByRole("heading")).toHaveText(final);
+  await replay.click();
+  await expect(panel).toContainText("0 ms · 1 bird reached");
+  await panel.getByRole("button",{name:/Back to sky/}).click();
   await expect(trace).toHaveText("Trace a turn");
   await page.keyboard.press("t");
   await expect(trace).toHaveText("Stepping back");
@@ -104,11 +118,24 @@ test("traces a real turn, returns to flight and allows early exit", async ({page
   await expect(trace).toBeHidden();
 });
 
+test("flies as the individual bird at a chosen point in the replay", async ({page})=>{
+  await page.locator(".trace").click();
+  const panel=page.locator(".turn-replay");
+  await panel.getByRole("button",{name:"Pause",exact:true}).click();
+  await panel.getByRole("slider").press("Home");
+  const id=(await panel.getByRole("heading").innerText()).match(/#\d+/)?.[0];
+  expect(id).toBeTruthy();
+  await panel.getByRole("button",{name:"Fly as "+id}).click();
+  await expect(panel).toBeHidden();
+  await expect(page.locator(".sky")).toHaveAttribute("data-view","eyes");
+  await expect(page.locator(".scan-credit")).toBeVisible();
+});
+
 test("opens notes for the traced bird and enters its viewpoint", async ({page}) => {
   await page.goto("/?turn=1");
   await page.waitForTimeout(350);
   await page.locator(".trace").click();
-  await expect(page.locator(".trace")).toHaveText("One bird turns");
+  await expect(page.locator(".turn-replay")).toBeVisible();
   await page.getByRole("button",{name:"Behind the magic"}).click();
   const notes=page.getByRole("dialog");
   await expect(notes).toContainText("milliseconds of simulated flight");
@@ -256,4 +283,31 @@ test("inspects neighbours and previews rule changes without starting motion", as
   await expect(page.getByText("Scatter",{exact:true})).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(page.locator(".bird-study")).toHaveCount(0);
+});
+
+test("follows the same starling from each explanation to its rule", async ({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.reload();
+  for(const name of ["Alignment","Spacing","Neighbours"]) {
+    await page.getByRole("button",{name:"Behind the magic"}).click();
+    const dialog=page.getByRole("dialog");
+    const bird=(await dialog.innerText()).match(/Starling #(\d+)/)?.[1];
+    expect(bird).toBeTruthy();
+    await dialog.getByRole("button",{name:new RegExp("^"+name)}).click();
+    const slider=page.getByRole("slider",{name,exact:true});
+    await expect(slider).toBeFocused();
+    await expect(page.locator(".bird-study strong")).toContainText("Bird #"+bird+" ·");
+    const explanation=page.locator("#bird-decision");
+    if (name==="Alignment") {
+      await slider.press("Home");
+      await expect(explanation).toContainText("Alignment is off");
+    } else if (name==="Spacing") {
+      await slider.press("End");
+      await expect(explanation).toHaveText(/outside|too close/);
+    } else {
+      await slider.press("Home");
+      await expect(explanation).toContainText("tracks one neighbour");
+    }
+    await page.getByRole("button",{name:"Done"}).click();
+  }
 });
